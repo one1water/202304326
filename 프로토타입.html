@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>취향 스펙트럼 믹스 시뮬레이터 (AI 추천 UX 개선 프로젝트)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #0d0d0d; /* YouTube Dark Mode Background */
+            color: #f5f5f5;
+        }
+        .container {
+            max-width: 900px;
+            margin: 40px auto;
+            padding: 30px;
+            background-color: #1c1c1c;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
+        #slider {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 10px;
+            background: linear-gradient(to right, #2c3e50, #e74c3c); /* From dark blue (Focus) to red (Explore) */
+            border-radius: 5px;
+            outline: none;
+            transition: opacity .2s;
+        }
+        #slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 25px;
+            height: 25px;
+            border-radius: 50%;
+            background: #ff0000;
+            cursor: pointer;
+            box-shadow: 0 0 5px rgba(255, 0, 0, 0.8);
+        }
+        .label-container {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 10px;
+            font-weight: 700;
+        }
+        .label-focus { color: #5dade2; }
+        .label-explore { color: #e74c3c; }
+        .recommendation-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-top: 20px;
+        }
+        .album-card {
+            background-color: #2c2c2c;
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            transition: transform 0.2s;
+        }
+        .album-card:hover {
+            transform: translateY(-5px);
+        }
+        .album-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #f5f5f5;
+            margin-top: 8px;
+            height: 40px;
+            overflow: hidden;
+        }
+        .album-artist {
+            font-size: 12px;
+            color: #aaa;
+        }
+    </style>
+</head>
+<body class="p-4">
+
+<div class="container">
+    <h1 class="text-3xl font-bold mb-6 text-center text-red-500">
+        AI 추천: 취향 스펙트럼 믹스 시뮬레이터
+    </h1>
+    <p class="text-lg mb-8 text-center text-gray-400">
+        슬라이더를 조절하여 '단기 선호' (집중)와 '장기 선호' (탐험) 사이의 AI 가중치를 설정해 보세요.
+    </p>
+
+    <!-- Spectrum Slider Area -->
+    <div class="mb-8 p-4 bg-gray-900 rounded-lg">
+        <div class="label-container mb-2">
+            <span class="label-focus">집중 모드 (단기 선호)</span>
+            <span class="label-explore">탐험 모드 (장기 선호)</span>
+        </div>
+        <input type="range" min="0" max="100" value="50" class="slider" id="slider">
+        <div class="text-center mt-3 text-sm">
+            <p id="weight-display" class="font-medium text-gray-300">현재 가중치: 단기 50% / 장기 50% (균형 모드)</p>
+        </div>
+    </div>
+
+    <!-- Recommendation Preview Area -->
+    <h2 class="text-xl font-bold mb-4 border-b border-gray-700 pb-2">예상 추천 목록 (AI 투명성 제공)</h2>
+    <div id="recommendation-list" class="recommendation-grid">
+        <!-- Cards will be injected here -->
+    </div>
+</div>
+
+<script>
+    const slider = document.getElementById('slider');
+    const weightDisplay = document.getElementById('weight-display');
+    const recommendationList = document.getElementById('recommendation-list');
+
+    // Sample data: The key is 'focusScore', representing how strongly the item relates to the CURRENT SESSION (Focus).
+    // A higher focusScore means it's a 'Tunneling' song.
+    // A lower focusScore means it's a 'Discovery' song (related to global taste, but not current session).
+    const allTracks = [
+        // Focus Tracks (e.g., Chill New Age, FocusScore > 70)
+        { title: "고요한 숲속의 명상", artist: "Enya", genre: "New Age", focusScore: 90, color: "blue" },
+        { title: "Rainy Day Piano", artist: "Yiruma", genre: "Piano", focusScore: 85, color: "blue" },
+        { title: "Deep Focus Flow", artist: "Ambient Pro", genre: "Ambient", focusScore: 80, color: "blue" },
+        // Balanced Tracks (FocusScore 40-70)
+        { title: "Feel Good Pop Mix", artist: "Various Artists", genre: "Pop", focusScore: 60, color: "yellow" },
+        { title: "Smooth Jazz Evening", artist: "Kenny G", genre: "Jazz", focusScore: 55, color: "yellow" },
+        { title: "Acoustic Cafe 2024", artist: "Indie Daily", genre: "Acoustic", focusScore: 45, color: "yellow" },
+        // Explore Tracks (e.g., Rock/HipHop, FocusScore < 40)
+        { title: "Energetic K-Rock Anthem", artist: "Buzz", genre: "K-Rock", focusScore: 30, color: "red" },
+        { title: "90s HipHop Vibe", artist: "NAS", genre: "HipHop", focusScore: 25, color: "red" },
+        { title: "Epic Orchestral OST", artist: "Hans Zimmer", genre: "Soundtrack", focusScore: 15, color: "red" },
+        { title: "Classic Ballad Hits", artist: "Queen", genre: "Rock", focusScore: 10, color: "red" },
+        // More balanced tracks to fill the grid
+        { title: "Dreamy Synthwave", artist: "M83", genre: "Electronic", focusScore: 75, color: "blue" },
+        { title: "Upbeat Latin Grooves", artist: "Ricky Martin", genre: "Latin", focusScore: 35, color: "red" }
+    ];
+
+    // Function to shuffle an array (Fisher-Yates)
+    function shuffleArray(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+    }
+
+    function updateRecommendations(sliderValue) {
+        // 1. Calculate weights based on slider value (0-100)
+        const longTermWeight = sliderValue / 100; // Explore weight (0.0 to 1.0)
+        const shortTermWeight = 1 - longTermWeight; // Focus weight (1.0 to 0.0)
+
+        // 2. Update display text
+        const shortTermPercent = Math.round(shortTermWeight * 100);
+        const longTermPercent = Math.round(longTermWeight * 100);
+        
+        let mode = '균형 모드';
+        if (shortTermPercent > 80) mode = '단기 집중 모드';
+        else if (longTermPercent > 80) mode = '취향 탐험 모드';
+
+        weightDisplay.textContent = `현재 가중치: 단기 ${shortTermPercent}% / 장기 ${longTermPercent}% (${mode})`;
+
+        // 3. Assign a final score for ranking
+        const rankedTracks = allTracks.map(track => {
+            // Simulated final score: a linear combination of FocusScore (short-term relevance)
+            // and its inverse (100 - FocusScore, representing long-term/discovery relevance).
+            // A higher final score means a higher rank in the list.
+
+            // The 'Explore' objective favors tracks with lower focusScore (Discovery)
+            // The 'Focus' objective favors tracks with higher focusScore (Tunneling)
+            
+            const discoveryScore = 100 - track.focusScore;
+
+            const finalScore = (track.focusScore * shortTermWeight) + (discoveryScore * longTermWeight);
+            
+            return { ...track, finalScore };
+        });
+
+        // 4. Sort and select the top 8 tracks
+        rankedTracks.sort((a, b) => b.finalScore - a.finalScore);
+        const topTracks = rankedTracks.slice(0, 8); // Display 8 tracks
+
+        // 5. Render the list
+        recommendationList.innerHTML = '';
+        topTracks.forEach(track => {
+            // Simple visual indicator: Blue for Focus, Red for Explore, Yellow for Balanced
+            let visualCue = 'bg-yellow-600';
+            if (track.finalScore > 75) visualCue = 'bg-blue-600';
+            else if (track.finalScore < 30) visualCue = 'bg-red-600';
+
+            // Placeholder image for visual consistency (using a color block)
+            const placeholderImage = `<div class="w-full h-24 ${visualCue} rounded-md flex items-center justify-center text-white text-xs font-bold">
+                                        ${track.genre}
+                                    </div>`;
+
+            const card = document.createElement('div');
+            card.className = 'album-card';
+            card.innerHTML = `
+                ${placeholderImage}
+                <div class="album-title">${track.title}</div>
+                <div class="album-artist">${track.artist}</div>
+            `;
+            recommendationList.appendChild(card);
+        });
+    }
+
+    // Initial load and event listener
+    updateRecommendations(slider.value);
+    slider.addEventListener('input', (event) => {
+        updateRecommendations(event.target.value);
+    });
+</script>
+
+</body>
+</html>
